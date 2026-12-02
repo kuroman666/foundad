@@ -60,6 +60,7 @@ APP_TEST="test"
 
 # 使用自動 Threshold
 THRESH_MODE="auto"
+THRESH_MODE="fixed"
 
 # Median + 2 Sigma
 SIGMA_K=2.0
