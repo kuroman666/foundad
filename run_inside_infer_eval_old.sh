@@ -179,15 +179,20 @@ fi
 # 5. Old 模組相容處理
 # ============================================================
 
-if [ ! -f "1_auto_golden.py" ] && \
-   [ -f "1_auto_golden_old.py" ]; then
-
-    mkdir -p fab_tools
-
-    if [ ! -f "fab_tools/auto_golden.py" ]; then
-        cp "1_auto_golden_old.py" "fab_tools/auto_golden.py"
+# ---------------------------------------------------------------------------
+# [環境與模組相容自動檢查]
+# 確保 3_infer_fab_no_gt_old.py 頂部的 importlib.import_module("1_auto_golden") 能正常載入
+# ---------------------------------------------------------------------------
+ensure_old_modules_ready() {
+  if [ ! -f "1_auto_golden.py" ]; then
+    if [ ! -f "1_auto_golden_old.py" ]; then
+      echo "❌ [檔案遺失] 找不到 1_auto_golden_old.py 或 1_auto_golden.py！"
+      exit 1
     fi
-
+    mkdir -p fab_tools
+    if [ ! -f "fab_tools/auto_golden.py" ]; then
+      cp -f "1_auto_golden_old.py" "fab_tools/auto_golden.py"
+    fi
     python - <<'PY'
 import shutil
 
@@ -219,9 +224,9 @@ for _n in (
 
 load_or_prepare_golden_dataset = None
 ''')
-PY
+PY}
 
-fi
+#fi
 
 
 # ============================================================
