@@ -31,9 +31,26 @@ Image.MAX_IMAGE_PIXELS = None
 
 TZ_TAIPEI = timezone(timedelta(hours=8))
 
-_ag = importlib.import_module("1_auto_golden_old")
+
+# 優先使用 Old，找不到才使用一般版
+import importlib.util
+
+if importlib.util.find_spec("1_auto_golden_old") is not None:
+    module_name = "1_auto_golden_old"
+elif importlib.util.find_spec("1_auto_golden") is not None:
+    module_name = "1_auto_golden"
+else:
+    raise ModuleNotFoundError(
+        "找不到 1_auto_golden_old.py 或 1_auto_golden.py"
+    )
+
+_ag = importlib.import_module(module_name)
+
 IMG_EXTENSIONS = _ag.IMG_EXTENSIONS
 scan_pool_images = _ag.scan_pool_images
+
+print(f"[FoundAD] Loaded Golden utility: {module_name}")
+
 
 
 def format_duration(seconds: float) -> str:
