@@ -1148,12 +1148,21 @@ def compute_dynamic_effective_threshold(
         )
         return eff_thresh, desc
 
-    if thresh_3sigma <= thresh_mod_z:
-        eff_thresh, eff_name = thresh_3sigma, "3-Sigma (mean+3*std)"
-        high_thresh, high_name = thresh_mod_z, "Modified Z-Score (3.5)"
-    else:
-        eff_thresh, eff_name = thresh_mod_z, "Modified Z-Score (3.5)"
-        high_thresh, high_name = thresh_3sigma, "3-Sigma (mean+3*std)"
+    #if thresh_3sigma <= thresh_mod_z:
+    #    eff_thresh, eff_name = thresh_3sigma, "3-Sigma (mean+3*std)"
+    #    high_thresh, high_name = thresh_mod_z, "Modified Z-Score (3.5)"
+   # else:
+    #    eff_thresh, eff_name = thresh_mod_z, "Modified Z-Score (3.5)"
+    #    high_thresh, high_name = thresh_3sigma, "3-Sigma (mean+3*std)"
+    
+    # Auto Threshold: Median + k * Standard Deviation
+    eff_thresh = med_val + float(sigma_k) * std_val
+    eff_name = f"Median + {sigma_k:g} Sigma"
+
+    # 保留原本其他統計值作為比較參考
+    high_thresh = thresh_3sigma
+    high_name = "Mean + 3 Sigma"
+
 
     eff_count = int(np.sum(scores_arr >= eff_thresh))
     eff_pct = (eff_count / total_n) * 100.0
@@ -1171,7 +1180,8 @@ def compute_dynamic_effective_threshold(
         )
 
     desc = (
-        f"Min(3-Sigma, Mod-Z) 採用 [{eff_name}] = {eff_thresh:.4f} "
+        #f"Min(3-Sigma, Mod-Z) 採用 [{eff_name}] = {eff_thresh:.4f} "
+        f"Auto Threshold 採用 [{eff_name}] = {eff_thresh:.4f} "
         f"(切出 {eff_count}/{total_n} 張, {eff_pct:.2f}%)\n"
         f"           ├─ 3-Sigma (Shewhart 1931)         : {thresh_3sigma:.4f} (Mean={mean_val:.4f}, Std={std_val:.4f})\n"
         f"           ├─ Modified Z-Score (Iglewicz 1993): {thresh_mod_z:.4f} (Median={med_val:.4f}, MAD={mad_val:.4f})\n"
