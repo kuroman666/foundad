@@ -44,12 +44,6 @@ CUSTOM_DATA_NAME=""
 CUSTOM_DIY_NAME=""
 
 
-# 使用自動 Threshold
-THRESH_MODE="auto"
-
-# Median + 2 Sigma
-SIGMA_K=2.0
-
 # 必須設為 0，才能啟用目前 Python 的 Auto 分支
 CUSTOM_THRESHOLD="0"
 
@@ -64,9 +58,12 @@ FAB_CKPT_STEP="${FAB_CKPT_STEP:-${CKPT_STEP:--1}}"
 
 APP_TEST="test"
 
-THRESH_MODE="fixed"
+# 使用自動 Threshold
+THRESH_MODE="auto"
 
-SIGMA_K=3.5
+# Median + 2 Sigma
+SIGMA_K=2.0
+
 MIN_THRESHOLD=0
 AUTO_PERCENTILE=95.0
 TOP_K=0
