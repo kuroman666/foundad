@@ -1,0 +1,346 @@
+Mura 5000×5000 模擬廠內環境：人工分階段操作說明
+2026-12-02 實測完成版（台北時間）
+
+一、實測結論
+三支指定腳本已依序實際執行成功，不是只做語法檢查：
+  Golden：從第一批 PANEL_SIM_A 的 8 張正常大圖選出 4 張 Golden，產生 48 張訓練圖塊。
+  Training：沿用 Golden，短訓練 20 epochs，每 epoch 6 次更新，共 120 次；耗時約 118 秒。
+  Inference：以 train-step120.pth.tar 測第二批同層 8 張獨立大圖，切成 577 張圖塊，
+             完成 GPU 推論、拼接、紅框圖、CSV/TXT 排名、跨批摘要及暫存清理。
+  重複 training：相同 20 epochs 指令再次執行，正確沿用完成的 checkpoint，未重訓。
+本次完整驗證範圍是 PANEL_SIM_A；PANEL_SIM_B 已備好資料，尚未訓練及推論。
+這是操作流程整合測試，不是正式訓練時長或偵測準確率驗收。
+
+二、資料擺放與命名
+程式根目錄：/home/annie/foundad-fresh/tsmc_inside_code
+資料根目錄：/home/annie/mura_factory_sim_5000
+原始來源：/home/annie/面板資料集和布料金屬json/Mura2_wo_bg_w_pb（未修改）
+
+mura_factory_sim_5000/
+  DA_Wafer_use/
+    MURA_SIM_001/                         模擬批次一：Golden / training
+      PANEL_SIM_A/other_status/           8 張正常圖
+      PANEL_SIM_B/other_status/           8 張正常圖
+    MURA_SIM_002/                         模擬批次二：獨立 inference
+      PANEL_SIM_A/other_status/           3 張正常 + 5 張瑕疵
+      PANEL_SIM_B/other_status/           3 張正常 + 5 張瑕疵
+  by_type/<批次>/<層別>/<種類>/            按 good、BlackSpot 等分類的同圖 hardlink 檢視
+  ground_truth/MURA_SIM_002/<層別>/        瑕疵遮罩
+  manifest.csv / manifest.json            圖片來源、批次、層別、類型、標籤與轉換座標
+
+PANEL_SIM_A/B 是虛擬層別，非 Mura 原本真實製程層別。
+other_status 是圖片池名稱，不代表全是正常圖。
+by_type 不是額外的獨立樣本，不要和主盲池合計。
+第一批只取原始 train；第二批只取原始 test；兩層使用不同原圖。
+不要把整個資料根目錄或 ground_truth 傳給會遞迴掃圖的程式。
+
+32 張圖片皆為 5000×5000，另有 10 張對應 GT。
+原圖 2048×1625 等比例放大至 5000×3967，置中補黑邊：上 516、下 517 像素。
+影像 LANCZOS、JPEG quality=95；GT nearest-neighbor、以 128 二值化並另存 PNG。
+瑕疵也會放大，故不能視為真實廠內微小瑕疵難度；補邊也可能影響結果。
+
+三、每次開新終端先準備環境
+  source /home/annie/foundad-offline/activate.sh
+  cd /home/annie/foundad-fresh/tsmc_inside_code
+  export COMPANY_DINO_CKPT=/home/annie/foundad-offline/models/dinov3_vitb16_pretrain_lvd1689m-73cec8be.pth
+  test -f "$COMPANY_DINO_CKPT" && echo 'DINO weight exists'
+  python --version
+  nvidia-smi
+  df -h /home/annie
+
+套件與權重已在本地；不需要連網下載。
+DINOv3 backbone 權重與 FoundAD 訓練出的 train-step*.pth.tar 不同，不能互換。
+三支腳本會切至本身所在目錄，所以 datasets、logs、wafer_escape_results
+固定放在 tsmc_inside_code 之下，不受終端原先工作目錄影響。
+廠內搬移後，請改成實際 Python 啟用方式和 COMPANY_DINO_CKPT 路徑。
+原 /workspace/model_weight/... 路徑仍為未設定環境變數時的廠內 fallback。
+
+四、第一步：人工執行 Golden
+  bash run_1_auto_golden.sh MURA_SIM_001 PANEL_SIM_A \
+    /home/annie/mura_factory_sim_5000/DA_Wafer_use/MURA_SIM_001/PANEL_SIM_A/other_status
+
+先看結果再進行下一步。這次選出的 Golden：
+  MURA_SIM_001_PANEL_SIM_A_005.jpg
+  MURA_SIM_001_PANEL_SIM_A_006.jpg
+  MURA_SIM_001_PANEL_SIM_A_004.jpg
+  MURA_SIM_001_PANEL_SIM_A_007.jpg
+
+核對檔案（以下皆相對於 tsmc_inside_code）：
+  datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/selected_4_golden_images.txt
+  datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/golden_tile_layout_vis.png
+  datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/train/wafer/                  48 張圖塊
+  datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/golden_full_res_backup/wafer/
+  wafer_escape_results/MURA_SIM_001/PANEL_SIM_A/golden_reports/
+
+預設是選 4 張 Golden，再做 512×512 切塊、重疊 64 與純化。
+重跑時會沿用 Golden 快取，不代表重新選一次。
+
+五、第二步：人工執行 training
+重現本次已測通的短訓練指令：
+  TRAIN_EPOCHS=20 bash run_2_train_fab_no_gt.sh MURA_SIM_001 PANEL_SIM_A \
+    /home/annie/mura_factory_sim_5000/DA_Wafer_use/MURA_SIM_001/PANEL_SIM_A/other_status
+
+這次：48 張圖塊 / batch 8 = 每 epoch 6 次更新；20 epochs = 120 次更新。
+實際模型訓練耗時 117.91 秒。相同訓練已完成時，重跑會自動略過重訓。
+若要訓練新層別，換掉第一步及第二步的批次／層別與圖片池。
+不要只改其中一處，否則不會沿用同一組 Golden。
+
+正式原預設仍保留：不設定 TRAIN_EPOCHS 時，CKPT_STEP=2000、batch=8，
+Python 會換算 epochs，這組 48 張圖塊會跑 400 epochs、2400 次更新。
+CKPT_STEP 不是嚴格更新次數上限。本次沒有跑完該正式長訓練設定。
+短訓練的 120 次 checkpoint 不會被當成已完成 2400 次正式長訓練。
+有長訓練需求時，先確認磁碟容量；原程式每 100 次更新存一份 checkpoint。
+
+核對：
+  datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/train_meta_wafer.json
+  logs/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/dinov3fab_PANEL_SIM_A/train-step120.pth.tar
+  logs/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/dinov3fab_PANEL_SIM_A/pretrained.pth.tar
+  wafer_escape_results/MURA_SIM_001/PANEL_SIM_A/train_*/train_log.txt
+  wafer_escape_results/MURA_SIM_001/PANEL_SIM_A/latest_train_log.txt
+
+最初實際短訓練報告：
+  wafer_escape_results/MURA_SIM_001/PANEL_SIM_A/train_wafer_MURA_SIM_001_PANEL_SIM_A_4shot_wafer_20261202_210216_217/
+之後另有快取重跑報告。latest_train_log 與 train_meta 會隨重跑更新，
+因此最新 metadata 的 model_train_sec=0 代表沿用完成權重，不是從未訓練。
+
+讀取目前 metadata 指定的實際 checkpoint，不手猜更新次數：
+  CKPT="$(python -c 'import json; from pathlib import Path; p=Path("datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/train_meta_wafer.json"); d=json.loads(p.read_text()); q=Path(d["ckpt_files"][0]); assert q.is_file(), q; print(q.resolve())')"
+  printf '%s\n' "$CKPT"
+
+六、第三步：人工執行 inference
+使用另一批獨立圖片，明確傳入上一步模型；矩形 Mura 面板關閉晶圓圓邊抑制：
+  WAFER_EDGE_MODE=off bash run_inside_infer_eval_old.sh \
+    /home/annie/mura_factory_sim_5000/DA_Wafer_use/MURA_SIM_002/PANEL_SIM_A/other_status \
+    "$CKPT" 0.18
+
+第一次先核對 CKPT 非空、檔案存在，再執行。
+不省略 checkpoint：training 和 inference 的預設 DATA_NAME 規則不同。
+傳入模型後，腳本會從 logs/<DATA_NAME>/<MODEL_DIR>/ 取得正確模型識別。
+結果仍依測試批次、層別、圖片池種類命名。
+0.18 是示範固定門檻，尚未校準。原預設固定零門檻不適合直接當作本次範例。
+
+本次 8 張大圖 -> 577 張推論圖塊，完整通過：GPU 推論、拼接、後處理、紅框及摘要。
+實際結果位置：
+  wafer_escape_results/inside_no_gt_old_MURA_SIM_002_PANEL_SIM_A_other_status/20261202_210435/
+    log.txt
+    escape_ranking_report.csv
+    escape_ranking_report.txt
+    threshold_reference_comparison.csv
+    anomaly_images/                       7 張異常對照圖
+    anomaly_images/full_res_bbox_only/    7 張 5000×5000 紅框原尺寸圖
+    amap_npy/                             7 份 1024×1024 熱力圖
+
+熱力圖拼接畫布沿用原 Python 預設上限 1024，不是 5000×5000；
+紅框會映回 5000×5000 原圖。未改成全解析度熱力圖，以保留原流程與記憶體用法。
+推論圖塊的暫存 .npy 已清理；可重用 PNG 圖塊快取仍保留於：
+  datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot_tiled_pool/
+  datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot_cached_tile_manifest.json
+
+跨池摘要：
+  wafer_escape_results/inside_infer_old_summary_20261202_210434.txt
+  wafer_escape_results/latest_inside_infer_old_summary.txt
+  wafer_escape_results/latest_inside_infer_old_summary.csv
+每次 inference 有新時間戳資料夾，latest 摘要更新，沿用原行為。
+
+七、結果如何理解
+本次真實標註為正常 3 張、瑕疵 5 張；示範門檻 0.18 下：
+  判異常 7 張：4 張真瑕疵 + 3 張正常誤報。
+  判正常 1 張：實際為瑕疵（漏報）。
+流程跑通不等於目前參數已適合上線。只有 20 epochs 且 8 張測試圖，
+沒有完成正式訓練或門檻校準；不得把這次數值當作正式準確率驗收。
+
+核對來自外部 manifest，而非靠檔名猜真實標籤：
+  simulation/validation/prediction_vs_ground_truth.csv
+原 inference 不直接讀 Mura GT；報表裡 Normal／Core 等統計是模型判定或分數統計，
+不代表以真實正常標籤統計。沒有自動進行像素 GT 指標驗證。
+
+八、重跑／其他種類／第二層
+PANEL_SIM_B 已建立同樣的兩批資料，但本次沒有訓練或推論驗證。
+要跑 B 層，依序把第一、二步的層別及池路徑換成 PANEL_SIM_B，
+再讀 B 層 train_meta_wafer.json 的 checkpoint，最後測 B 層第二批。
+不能把 A 層 CKPT 當成 B 層已訓練模型。
+
+by_type/MURA_SIM_002/PANEL_SIM_A/BlackSpot 等路徑可作單一種類測試池，
+仍傳 A 層模型；這些是主盲池相同圖片，不是額外測試樣本。
+
+九、程式修正與備份
+所有修正只在 tsmc_inside_code 內；根目錄的原始同名程式未改。
+三支 Shell：固定工作目錄；允許指定本地權重，輸出仍用原有三個根目錄。
+run_2_train_fab_no_gt.sh / 2_train_fab_no_gt.py：新增可選 TRAIN_EPOCHS；
+  未設定時沿用原預設。修正 epoch 與更新次數混用造成挑錯 checkpoint；
+  短訓練模型不足正式要求時不會自動略過長訓練。
+foundad/src/train.py：非第 100 次整數倍結束時，仍保存最後一次模型。
+run_inside_infer_eval_old.sh：先前已修好 PY heredoc / fi / 函式結尾語法；
+  支援環境變數覆寫 THRESH_MODE、WAFER_EDGE_MODE、INFER_BATCH_SIZE。
+既有修正前檔案保留於 simulation/original_scripts/。
+
+實測紀錄：
+  simulation/validation/golden_full.log
+  simulation/validation/training_smoke.log
+  simulation/validation/training_repeat.log
+  simulation/validation/inference_full.log
+  simulation/validation/completed_run.json
+  simulation/validation/completed_verification.log
+  simulation/validation/prediction_vs_ground_truth.csv
+
+training_full.log / interrupted_default_model/ 是最初預設長訓練的中斷探索紀錄，
+非本次成功結果；不會被 logs/ 模型搜尋讀入。
+status.json 與 *_attempt.log 是下載權重前的歷史失敗紀錄；最新成功狀態看 completed_run.json。
+
+十、後續一起人工操作
+從第三節啟用環境開始，一次只操作一個階段；看過 Golden 與訓練報告再進下一步。
+目前再次執行 Golden/training 會快取命中，這是預期行為。
+若要從零學習而非沿用模型，可另建測試批次或層別名稱，原有成果保留。
+
+十一、產出檔案備註：看什麼、代表什麼、何時使用
+以下路徑皆相對於 tsmc_inside_code。這些是執行產物，不是要手動編輯的設定檔。
+
+A. 第一步 run_1_auto_golden.sh：Golden 與訓練資料準備
+
+1. datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/selected_4_golden_images.txt
+   意義：最終選出的 4 張 Golden 原圖名單、原始檔名及選取資訊。
+   核對：確認選到了哪些來源圖，回頭檢查是否有異常圖混入 Golden。
+   這是來源追溯紀錄，不是模型權重，也不是 48 張圖塊清單。
+   inference 也可能複製這份紀錄到該次結果資料夾，作為 Golden 參考。
+
+2. datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/golden_tile_layout_vis.png
+   意義：訓練圖塊在原圖上的位置與分布視覺化；可看到挑哪些區域來訓練。
+   核對：是否集中同一區、是否主要切到背景、是否涵蓋想學習的有效區域。
+   它是挑塊說明圖，不是模型輸出的瑕疵熱力圖。
+
+3. datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/train/wafer/
+   意義：真正交給 training 讀取的訓練圖塊。本次為 48 張、每張 512×512。
+   核對：圖片數量、尺寸、內容是否乾淨；第二步應使用這組已準備的資料。
+   wafer 是腳本 CATEGORY 的內部分類名稱，這次實際圖片仍是 Mura 面板。
+   這裡不是 48 張獨立原圖，而是從候選原圖挑選、純化得到的局部圖塊。
+
+4. datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/golden_full_res_backup/wafer/
+   意義：保留本流程 Golden／候選原圖的全尺寸備份，供追溯及切塊快取使用。
+   核對：打開 5000×5000 原圖，配合選取名單確認原圖與圖塊位置。
+   勿單靠備份張數認定最終 Golden 數；流程可能保留候選，最終名單以
+   selected_4_golden_images.txt 及 golden_cache_meta.json 為準。
+   training 主要讀 train/wafer/ 圖塊，不是直接拿這裡的大圖全部訓練。
+
+5. wafer_escape_results/MURA_SIM_001/PANEL_SIM_A/golden_reports/
+   意義：方便人工查看的 Golden 報告區，不是另一份訓練資料集。
+   本次包含：selected_4_golden_images.txt、golden_tile_purity_report.txt、
+   golden_tile_layout_vis.png，與 datasets 中相關紀錄對照使用。
+   golden_tile_purity_report.txt 記錄圖塊挑選／純化資訊，適合追查選塊原因。
+
+6. 同一 datasets 資料夾裡的 golden_cache_meta.json、stage1_candidates_wafer.json
+   意義：程式保存的 Golden 快取、候選與選取參數紀錄。
+   使用：下一步或重跑時確認、沿用已準備的 Golden。
+   不需要人工填寫；不要為了改顯示名單而手動修改，以免紀錄與圖片不一致。
+
+B. 第二步 run_2_train_fab_no_gt.sh：模型與訓練紀錄
+
+1. logs/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/dinov3fab_PANEL_SIM_A/train-step120.pth.tar
+   意義：本次完成第 120 次 optimizer 更新後的 FoundAD checkpoint。
+   使用：第三步 inference 明確指定這個檔案，避免選錯批次或層別模型。
+   120 是更新次數，不是第 120 epoch；本次其實為 20 epochs × 每輪 6 次更新。
+   此模型保存 predictor 等訓練狀態，不等於 DINOv3 backbone 預訓練權重；
+   inference 仍需要 COMPANY_DINO_CKPT 所指定的 backbone 檔。
+   其他 train-step100 等是中間存檔，不能只看檔名排序或任意拿早期模型。
+
+2. 同一 logs 模型資料夾的 pretrained.pth.tar
+   意義：目前對接給推論用的 checkpoint 別名副本；不是重新下載的另一個模型。
+   本次已驗證它與 train-step120.pth.tar 的內容相同。
+   重訓或換 checkpoint 時可能更新，查來源請看 train_meta_wafer.json。
+
+3. 同一 logs 模型資料夾的 params.yaml
+   意義：該模型執行時保存的訓練設定，包含模型架構、資料與 logging 等資訊。
+   使用：推論載入對應設定、追溯模型怎麼訓練。搬移已訓練模型時應一併保留。
+   不要把其他層模型的 params.yaml 混進來，也不要隨意修改已完成模型的紀錄。
+
+4. 同一 logs 模型資料夾的 train.csv
+   意義：逐次更新的訓練紀錄，欄位包含 epoch、itr、loss、time (ms)。
+   核對：是否真的有更新、loss 是否為有限值、有無突然異常。
+   loss 降低表示訓練目標有改善，不等於瑕疵準確率已合格。
+
+5. datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/train_meta_wafer.json
+   意義：連接第二步與第三步的摘要，記錄實際 checkpoint、Golden 名單、
+   訓練圖塊數、epochs、更新數、耗時及本次報告路徑。
+   使用：第五節的 CKPT 指令從 ckpt_files 讀取應使用的權重，避免手猜路徑。
+   核對 actual_step=120、effective_epochs=20、planned_grad_updates=120。
+   重跑會更新這份檔；若沿用模型而略過重訓，model_train_sec 可能為 0。
+
+6. wafer_escape_results/MURA_SIM_001/PANEL_SIM_A/train_<識別名>_<時間戳>/
+   意義：每次第二步操作的獨立報告。train_log.txt 是完整訓練階段紀錄，
+   另有本次 Golden 紀錄與 metadata 副本，適合追查當時到底做了什麼。
+   每次有新時間戳；成功、快取略過或中斷的操作要看日誌內容區分。
+
+7. wafer_escape_results/MURA_SIM_001/PANEL_SIM_A/latest_train_log.txt
+   以及 latest_train_log_wafer.txt
+   意義：最近一次訓練階段的方便查閱日誌；不是所有歷史執行的永久彙整。
+   核對某次舊結果時，應回到該次時間戳 train_.../train_log.txt。
+
+C. 第三步 run_inside_infer_eval_old.sh：推論、畫框與彙整
+以下「本次結果目錄」是：
+wafer_escape_results/inside_no_gt_old_MURA_SIM_002_PANEL_SIM_A_other_status/20261202_210435/
+
+1. 本次結果目錄/log.txt
+   意義：本次模型推論、切塊、拼接、門檻與後處理的執行紀錄。
+   核對：模型是否正確、原圖／圖塊數、門檻、是否完成、是否清掉暫存。
+
+2. 本次結果目錄/escape_ranking_report.csv、escape_ranking_report.txt
+   意義：每張原圖的抓漏排名及判定。CSV 適合表格篩選，TXT 適合直接閱讀。
+   重要 CSV 欄位：
+     Original_Filename：原圖名，用來與 manifest.csv 或現場原圖對照。
+     Status：ANOMALY 等為模型判定，並非真實人工標註。
+     Max_Score：目前計分模式下的最終分數，不是百分比或瑕疵機率。
+     Raw_Max_Score / Filtered_Max_Score：後處理前後分數，供比較抑制效果。
+     Num_BBoxes：最後保留下來的紅框數；一張圖可能有多個框。
+     Saved_Anomaly_Filename：對應輸出圖名或未輸出的原因。
+     Resolution：原圖解析度，本次應為 5000x5000。
+   核對：8 張原圖是否都有一筆、是否用正確門檻，以及未畫框的原因。
+
+3. 本次結果目錄/anomaly_images/
+   意義：被判異常並保留紅框的對照／熱力呈現圖，供人工看出模型注意的位置。
+   本次 7 張；沒有輸出圖不等於程式漏跑，可能低於門檻或被噪點規則濾除。
+   正常與未輸出者仍應到 ranking report 核對。
+
+4. 本次結果目錄/anomaly_images/full_res_bbox_only/
+   意義：在原圖解析度上畫出紅框，便於放大檢查。已確認本次為 5000×5000。
+   用途：人工判讀模型框的位置是否對，和 ground_truth 比較。
+   紅框來自模型與後處理，不是人工真實標註。
+
+5. 本次結果目錄/amap_npy/
+   意義：保留下來的異常熱力數值矩陣，可供後續數值分析；不是一般圖片格式。
+   本次 7 份，大小 1024×1024，因原流程將拼接畫布限制為 1024。
+   不是原圖尺寸的 GT；要映回 5000×5000 必須依比例換算座標。
+
+6. 本次結果目錄/tile_manifest.json
+   意義：原圖、切塊位置、尺寸等對照，供程式把圖塊推論結果拼回原圖。
+   使用：檢查每張原圖被切幾塊、追查切塊與拼接。不要手動任意改座標。
+
+7. 本次結果目錄/threshold_reference_comparison.csv
+   意義：固定門檻與其他參考門檻的分數／張數對照，供觀察門檻敏感度。
+   不代表已用人工標註校準出最佳門檻，也不會因參考值存在就自動換掉本次固定門檻。
+
+8. datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot_tiled_pool/
+   與 datasets/wafer_MURA_SIM_001_PANEL_SIM_A_4shot_cached_tile_manifest.json
+   意義：推論用 PNG 圖塊快取及其對照紀錄，本次 577 張圖塊。
+   名稱掛在訓練 DATA_NAME，但本次內容來自第二批測試圖片，不是 Golden 訓練圖塊。
+   使用：相同圖片池與切塊設定重跑時可以省略重新切圖。
+   換池或參數時程式會比對快取資訊；勿只憑目錄存在就認定內容適用。
+   快取可以重新生成，不是唯一原始資料；刪除會失去加速效果，操作前先停止使用它的程序。
+
+9. 本次結果目錄/_tmp_tile_amap_npy/
+   意義：GPU 對各圖塊輸出的暫存熱力圖。完成拼接後由原程式自動清除。
+   本次已確認不存在，屬正常完成狀態，不是遺失結果。
+
+10. wafer_escape_results/inside_infer_old_summary_<時間戳>.txt
+    意義：這次 Shell 操作包含的一個或多個圖片池之彙整。
+    latest_inside_infer_old_summary.txt / .csv：最新一次操作的方便查閱版本。
+    核對：Pool_Key、資料批次／層別／種類、模型路徑、總圖數、判異常張數、
+    實際門檻，以及對應的 Infer_Dir / Report_CSV。
+    統計是模型判定，不是人工真實正常／異常數；latest 會被之後操作更新。
+
+D. 本次額外驗證資料與 Git 上傳範圍
+simulation/validation/prediction_vs_ground_truth.csv 是測試工具將排名結果與
+外部 Mura manifest 合併的核對表，不是正式 inference 腳本必然產生的檔案。
+completed_run.json 是本次流程驗證摘要；這兩者與其他實測紀錄只保留在 server。
+
+Git 上傳保留正式 Shell 入口、相依 Python／架構程式、必要設定與操作說明。
+不提交資料集、範例圖、權重、產生的報告／log／快取、備份及一次性驗證工具。
+因此重新 git clone 不會含本手冊所列的實際執行產物，需準備圖片與權重後依序生成。
