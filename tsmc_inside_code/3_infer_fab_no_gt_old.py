@@ -1153,7 +1153,7 @@ def compute_dynamic_effective_threshold(
     mad_val = float(np.median(np.abs(scores_arr - med_val)))
     thresh_mod_z = med_val + (3.5 / 0.6745) * mad_val
 
-    if user_threshold is not None and float(user_threshold) > 0.0:
+    if thresh_mode == "fixed" or (user_threshold is not None and float(user_threshold) > 0.0):
         eff_thresh = float(user_threshold)
         eff_count = int(np.sum(scores_arr >= eff_thresh))
         eff_pct = (eff_count / total_n) * 100.0
@@ -1605,6 +1605,23 @@ def stitch_and_filter_anomalies(
         sigma_k=sigma_k,
         top_k=top_k,
     )
+
+    # Persist the exact applied threshold, rather than rounded report text.
+    reference_scores = np.asarray(ref_normal_scores or golden_max_scores, dtype=np.float32)
+    threshold_stats = {
+        "effective_threshold": float(effective_threshold),
+        "threshold_mode": thresh_mode,
+        "sigma_k": float(sigma_k),
+        "median": float(np.median(reference_scores)) if reference_scores.size else None,
+        "std": float(np.std(reference_scores, ddof=0)) if reference_scores.size else None,
+        "sample_count": int(reference_scores.size),
+        "reference_scores": reference_scores.tolist(),
+        "reference_selection": "non-Golden filenames not starting escape_; fallback to all non-Golden, then Golden",
+        "score_mode": "RAW_UNFILTERED" if raw_score_mode else "FILTERED_ROBUST",
+        "std_ddof": 0,
+    }
+    with open(os.path.join(out_dir, "threshold_stats.json"), "w", encoding="utf-8") as stream:
+        json.dump(threshold_stats, stream, ensure_ascii=False, indent=2, allow_nan=False)
 
     g_mean_score, overfit_ratio, golden_gap, overfit_badge, overfit_advice = evaluate_overfitting_diagnostics(
         golden_scores=golden_max_scores,

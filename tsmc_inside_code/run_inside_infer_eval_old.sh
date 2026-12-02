@@ -65,8 +65,8 @@ APP_TEST="test"
 # 使用自動 Threshold
 THRESH_MODE="${THRESH_MODE:-fixed}" # auto 使用 Median + Sigma；fixed 使用命令列門檻
 
-# Median + 2 Sigma
-SIGMA_K=2.0 #auto才用到
+# Auto 模式可指定 Median + k Sigma；串接腳本設定 SIGMA_K=3。
+SIGMA_K="${SIGMA_K:-2.0}"
 
 MIN_THRESHOLD=0
 AUTO_PERCENTILE=95.0
@@ -791,6 +791,22 @@ with open(
         os.path.abspath(run_dir),
         os.path.abspath(report),
     ])
+
+# Optional machine-readable pointer for the pipeline caller; write only this run's output.
+result_pointer = os.environ.get("FAB_INFERENCE_RESULT_FILE", "")
+if result_pointer:
+    import json
+    from pathlib import Path
+    pointer = Path(result_pointer)
+    temporary = pointer.with_name(pointer.name + ".tmp")
+    temporary.write_text(json.dumps({
+        "run_dir": os.path.abspath(run_dir),
+        "report_csv": os.path.abspath(report),
+        "threshold_stats": os.path.join(os.path.abspath(run_dir), "threshold_stats.json"),
+        "checkpoint": os.path.abspath(checkpoint),
+        "pool": os.path.abspath(pool),
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temporary, pointer)
 
 PY
 
