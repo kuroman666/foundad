@@ -45,7 +45,7 @@ CUSTOM_DIY_NAME=""
 
 
 # 必須設為 0，才能啟用目前 Python 的 Auto 分支
-CUSTOM_THRESHOLD="0"
+CUSTOM_THRESHOLD="0" #因為邏輯判斷問題
 
 
 # ------------------------------------------------------------
@@ -59,11 +59,11 @@ FAB_CKPT_STEP="${FAB_CKPT_STEP:-${CKPT_STEP:--1}}"
 APP_TEST="test"
 
 # 使用自動 Threshold
-THRESH_MODE="auto"
+THRESH_MODE="auto" #auto 才可以用Median + 2 Sigma
 THRESH_MODE="fixed"
 
 # Median + 2 Sigma
-SIGMA_K=2.0
+SIGMA_K=2.0 #auto才用到
 
 MIN_THRESHOLD=0
 AUTO_PERCENTILE=95.0
