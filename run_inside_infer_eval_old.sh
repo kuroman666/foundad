@@ -43,8 +43,16 @@ CUSTOM_DATA_NAME=""
 # 訓練時的 DIY_NAME，不需要加 dinov3 前綴
 CUSTOM_DIY_NAME=""
 
-# 固定 Threshold，請自行設定
-CUSTOM_THRESHOLD=""
+
+# 使用自動 Threshold
+THRESH_MODE="auto"
+
+# Median + 2 Sigma
+SIGMA_K=2.0
+
+# 必須設為 0，才能啟用目前 Python 的 Auto 分支
+CUSTOM_THRESHOLD="0"
+
 
 # ------------------------------------------------------------
 # 模型與推論設定
