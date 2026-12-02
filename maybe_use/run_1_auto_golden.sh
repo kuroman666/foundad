@@ -29,7 +29,7 @@ REBUILD_GOLDEN=""  # 若想強制重跑 Golden 挑選與純化，可設為 "--re
 DISABLE_TILING=""  # 若不切塊想直接用整張原圖，設為 "--disable_tiling"
 MOCK_FROM_MVTEC="" # 若在公司外想從 MVTec 建立模擬盲池，可填 "./datasets/mvtec/capsule"
 
-DATA_NAME="wafer_${LAYER_ID}_${SHOTS}shot"
+DATA_NAME="wafer_${DATASET_ID}_${LAYER_ID}_${SHOTS}shot"
 # ==============================================================================
 
 # 強制設定離線環境變數
