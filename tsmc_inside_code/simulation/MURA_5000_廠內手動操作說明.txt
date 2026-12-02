@@ -345,88 +345,61 @@ Git 上傳保留正式 Shell 入口、相依 Python／架構程式、必要設�
 不提交資料集、範例圖、權重、產生的報告／log／快取、備份及一次性驗證工具。
 因此重新 git clone 不會含本手冊所列的實際執行產物，需準備圖片與權重後依序生成。
 
-十二、三步驟串接腳本：Median + 3 Sigma，保存後固定沿用
+十二、目前採用方式：只分別操作原本三支 .sh
 
-入口：run_factory_pipeline.sh（呼叫 factory_pipeline.py）
-仍使用原本三支腳本，所有 Golden、模型、推論結果位置沿用原規則。
-首次校準使用每張原圖最終分數的 Median + 3 × std(ddof=0)，
-不是 Mean + 3 Sigma，也不是把熱力圖每個像素混在一起計算。
-參考圖的篩選沿用原 Python：優先非 Golden 且檔名不以 escape_ 開頭者，
-無則退回全部非 Golden，再退回 Golden。程式不會自動讀 Mura GT 判斷正常。
+run_3_steps.sh、run_factory_pipeline.sh、factory_pipeline.py 都已移除。
+不再使用串接入口、不自動讀取共享 threshold 紀錄；由人工記錄與填入數值。
+第一、二步維持原有用法，第三步只做 inference，不執行 Golden 或 training。
 
-1. 啟用環境與指定本地 backbone：
+1. 環境（每次新終端）：
   source /home/annie/foundad-offline/activate.sh
   cd /home/annie/foundad-fresh/tsmc_inside_code
-  export COMPANY_DINO_CKPT=/home/annie/foundad-offline/models/dinov3_vitb16_pretrain_lvd1689m-73cec8be.pth
 
-2. 第一次串接 Golden -> training -> inference，並保存門檻：
-  TRAIN_EPOCHS=20 WAFER_EDGE_MODE=off bash run_factory_pipeline.sh all \
-    MURA_SIM_001 PANEL_SIM_A \
-    /home/annie/mura_factory_sim_5000/DA_Wafer_use/MURA_SIM_001/PANEL_SIM_A/other_status \
-    /home/annie/mura_factory_sim_5000/DA_Wafer_use/MURA_SIM_002/PANEL_SIM_A/other_status
+2. Golden：
+  bash run_1_auto_golden.sh MURA_SIM_001 PANEL_SIM_A /home/annie/mura_factory_sim_5000/DA_Wafer_use/MURA_SIM_001/PANEL_SIM_A/other_status
 
-最後兩個路徑依序是 Golden/training 圖片池、首次 inference/校準圖片池。
-TRAIN_EPOCHS=20 是本次已測通的短訓練；正式長訓練時可不設定，沿用原預設。
-若 Golden 和短訓練模型已完成，原腳本會快取略過，不會再次訓練。
-若同一訓練批次/層別/圖片池種類已有有效門檻，all 也會沿用該值，不悄悄重算。
-矩形 Mura 使用 WAFER_EDGE_MODE=off；真實晶圓依需求使用 auto 或 on，
-前後設定必須一致，不能用不同計分條件的門檻。
+3. Training（以下示範短訓練，正式原預設不填 TRAIN_EPOCHS）：
+  TRAIN_EPOCHS=20 bash run_2_train_fab_no_gt.sh MURA_SIM_001 PANEL_SIM_A /home/annie/mura_factory_sim_5000/DA_Wafer_use/MURA_SIM_001/PANEL_SIM_A/other_status
 
-3. 後續只做 inference，直接沿用第一次保存值：
-  WAFER_EDGE_MODE=off bash run_factory_pipeline.sh infer \
-    MURA_SIM_001 PANEL_SIM_A \
-    /home/annie/mura_factory_sim_5000/DA_Wafer_use/MURA_SIM_002/PANEL_SIM_A/other_status
+4. 第一次 inference：取得 Median、Sigma、Median+3Sigma。
+   下列使用已完成的示範模型；換模型時請自行改成實際 checkpoint 路徑。
+  WAFER_EDGE_MODE=off bash run_inside_infer_eval_old.sh \
+    /home/annie/mura_factory_sim_5000/DA_Wafer_use/MURA_SIM_002/PANEL_SIM_A/other_status \
+    /home/annie/foundad-fresh/tsmc_inside_code/logs/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/dinov3fab_PANEL_SIM_A/train-step120.pth.tar
 
-也可把最後路徑換成後續批次的同類型圖片池。
-前兩個識別仍指定「訓練模型的批次/層別」，不是換成後續測試批號。
-infer 不重挑 Golden、不 training，也不依新池分數重算 threshold。
-實際推論結果名稱仍依測試圖片池的批次/層別/種類產生。
+   不傳最後的 threshold 數字，預設就是 auto、SIGMA_K=3。
+   或在 run_inside_infer_eval_old.sh 上方設定圖片池與 CUSTOM_CKPT_PATH 後直接 bash 該檔。
+   CUSTOM_THRESHOLD 保留字串 "0"，THRESH_MODE 保留預設 auto。
+   Sigma 是參考「每張原圖分數」的標準差，採 ddof=0，不是像素分數的標準差。
+   參考圖篩選沿用原程式：優先非 Golden 且檔名不以 escape_ 開頭，
+   無則退回全部非 Golden，再退回 Golden；不自動讀 Mura 人工標註。
 
-4. 門檻保存位置（本例）：
-  wafer_escape_results/MURA_SIM_001/PANEL_SIM_A/thresholds/other_status/median_3sigma.json
+   完成時終端會清楚列出：
+     Median
+     Sigma (std, ddof=0)
+     Median + 3 Sigma
+     本次實際 Threshold 與模式
+   你只需要記下 Median+3Sigma 的數值。
+   數值另存於該次 inference 時間戳資料夾的 threshold_summary.txt，
+   精確統計亦保留在 threshold_stats.json，並附於當次摘要與 log。
 
-這是 JSON 紀錄，並非用四位小數 TXT 或 CSV 反推。
-重要欄位：
-  threshold：後續 fixed inference 真正使用的完整精度值。
-  formula：median + 3 * std(ddof=0)。
-  calibration_stats：原始參考分數、樣本數、median、std、實際有效門檻。
-  calibration_pool / calibration_result：哪個校準池、哪次報告產生這個值。
-  checkpoint / backbone / context：模型權重、backbone、計分程式及設定的綁定資訊。
+5. 後續 inference：人工填上已記下的 threshold，不重跑前兩步。
+   方法 A：在第三支 .sh 上方把 CUSTOM_THRESHOLD="0" 改成你記下的數字。
+   方法 B：直接在 inference 指令最後加上數字，例如：
+  WAFER_EDGE_MODE=off bash run_inside_infer_eval_old.sh \
+    /後續批次/相同層別/other_status \
+    /home/annie/foundad-fresh/tsmc_inside_code/logs/wafer_MURA_SIM_001_PANEL_SIM_A_4shot/dinov3fab_PANEL_SIM_A/train-step120.pth.tar \
+    0.9234592318534851
 
-另外，每次 inference 的時間戳結果資料夾會新增 threshold_stats.json，
-記錄當次實際套用的精確門檻；固定沿用時 threshold_mode 應是 fixed。
-TXT/CSV 顯示仍可能只有四位小數，判讀沿用精度請以 JSON 為準。
+   提供明確數值時自動使用 fixed 模式；命令列數字優先於 CUSTOM_THRESHOLD。
+   同一 checkpoint、backbone 與計分設定應維持一致；不再自動檢查共享紀錄。
+   新批次仍會顯示自己的 Median/Sigma/Median+3Sigma 作參考，
+   但實際判定只使用你填入的固定 threshold，不會被新統計值取代。
+   若要明確使用固定零門檻，可在指令最後傳 0；不傳數字且設定保留 "0" 才是預設 auto。
 
-串接操作紀錄：
-  wafer_escape_results/MURA_SIM_001/PANEL_SIM_A/pipeline_runs/<時間戳>/
-  golden.log / training.log：只有 all 模式才有。
-  inference.log：本次原 inference 腳本的完整輸出。
-  inference_result.json：精確指向本次推論資料夾，不靠猜 latest 找結果。
-  pipeline_result.json：模式、是否重新校準、門檻值、紀錄位置與模型。
-以上紀錄與門檻檔都屬執行產物，不上傳 Git。
-
-5. 明確重新校準（不重訓）：
-  WAFER_EDGE_MODE=off bash run_factory_pipeline.sh calibrate \
-    MURA_SIM_001 PANEL_SIM_A /實際校準批次/實際層別/other_status
-
-建議使用足夠、有代表性且可信的正常校準池。
-更換模型、backbone、計分程式或圓邊設定後，舊門檻會被拒絕沿用，
-需明確 calibrate；成功後保留 median_3sigma.previous_<時間戳>.json 歷史紀錄。
-若這次 inference 失敗，現有有效門檻不會被覆蓋。
-不同圖片池種類預設各自保存一份，不直接混用不同種類的分數分布。
-
-infer/calibrate 可加 --checkpoint /絕對路徑/logs/<DATA_NAME>/<MODEL_DIR>/train-stepN.pth.tar
-明確指定模型；未指定則讀取該訓練批次/層別的 train_meta_wafer.json。
-也可加 --threshold-file /自訂位置/record.json；仍會檢查模型與計分條件一致。
-
-6. 本次實測與限制
-all 首次成功算出並保存：0.9234592318534851。
-來源為 MURA_SIM_002 / PANEL_SIM_A / other_status 的 8 張混合測試圖，
-此池含 5 張瑕疵，會拉高分數標準差；該值只作保存/沿用機制驗證，
-本次此高門檻切出 0 張，不代表 8 張都是真實正常，也不是正式推薦門檻。
-後續 infer 已以 fixed 模式實際沿用同一完整精度值，未重新計算。
-
-單獨執行原 run_inside_infer_eval_old.sh 不會自動讀共享門檻紀錄。
-若需要保存、檢查與沿用，請使用此新入口的 infer 模式。
-原腳本單跑 auto 時可用 THRESH_MODE=auto SIGMA_K=3 並傳 0 啟用；
-固定模式現在也支援明確零門檻，不會因值是 0 就意外改成 auto。
+6. 注意：
+   可信且有代表性的正常圖片池更適合校準；瑕疵混入可能拉高門檻。
+   上面的 0.9234592318534851 只來自混合測試池，非正式推薦值。
+   Golden、模型與推論輸出仍依原有 datasets/、logs/、wafer_escape_results/ 路徑。
+   舊 median_3sigma.json / saved_median_3sigma.json 僅保留為歷史測試紀錄，
+   現在三支 .sh 不會自動讀取它們。

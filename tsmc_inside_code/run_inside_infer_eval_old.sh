@@ -48,8 +48,9 @@ CUSTOM_DATA_NAME=""
 CUSTOM_DIY_NAME=""
 
 
-# 必須設為 0，才能啟用目前 Python 的 Auto 分支
-CUSTOM_THRESHOLD="0" #因為邏輯判斷問題
+# 首次保留 0：計算 Median + 3 Sigma。
+# 後續手動填入取得的數值（例如 0.9234592318534851）：固定沿用，不重新計算。
+CUSTOM_THRESHOLD="0"
 
 
 # ------------------------------------------------------------
@@ -63,10 +64,10 @@ FAB_CKPT_STEP="${FAB_CKPT_STEP:-${CKPT_STEP:--1}}"
 APP_TEST="test"
 
 # 使用自動 Threshold
-THRESH_MODE="${THRESH_MODE:-fixed}" # auto 使用 Median + Sigma；fixed 使用命令列門檻
+THRESH_MODE="${THRESH_MODE:-auto}" # 預設 Median + 3 Sigma；指定數值時切為 fixed
 
-# Auto 模式可指定 Median + k Sigma；串接腳本設定 SIGMA_K=3。
-SIGMA_K="${SIGMA_K:-2.0}"
+# Sigma 為參考圖片分數的標準差（ddof=0）。
+SIGMA_K="${SIGMA_K:-3.0}"
 
 MIN_THRESHOLD=0
 AUTO_PERCENTILE=95.0
@@ -129,6 +130,11 @@ done
 
 # 命令列 Threshold 優先於腳本設定
 THRESHOLD="${CLI_THRESHOLD:-${CUSTOM_THRESHOLD:-${THRESHOLD:-}}}"
+
+# 命令列直接給 threshold，或在上方填入非零 CUSTOM_THRESHOLD，皆固定套用。
+if [ -n "${CLI_THRESHOLD}" ] || [ "${CUSTOM_THRESHOLD}" != "0" ]; then
+    THRESH_MODE="fixed"
+fi
 
 if [[ ! "${THRESHOLD}" =~ ^([0-9]+([.][0-9]*)?|[.][0-9]+)$ ]]; then
 
@@ -746,6 +752,29 @@ lines.append(
 
 
 lines.append("=" * 85)
+
+# Print precise reference statistics last, so the operator can copy the threshold.
+import json
+stats_path = os.path.join(run_dir, "threshold_stats.json")
+with open(stats_path, encoding="utf-8") as f:
+    threshold_stats = json.load(f)
+reference_median = threshold_stats["median"]
+reference_sigma = threshold_stats["std"]
+median_3sigma = reference_median + 3.0 * reference_sigma
+actual_threshold = threshold_stats["effective_threshold"]
+threshold_lines = [
+    "[門檻數值：供人工記錄／後續填入]",
+    f"參考圖片數             : {threshold_stats['sample_count']}",
+    f"Median                 : {reference_median:.17g}",
+    f"Sigma (std, ddof=0)     : {reference_sigma:.17g}",
+    f"Median + 3 Sigma       : {median_3sigma:.17g}",
+    f"本次實際 Threshold     : {actual_threshold:.17g}",
+    f"本次模式               : {threshold_stats['threshold_mode']}",
+    "固定模式下，新批次的 Median+3Sigma 僅供參考，不取代手動指定門檻。",
+]
+lines.extend(threshold_lines)
+with open(os.path.join(run_dir, "threshold_summary.txt"), "w", encoding="utf-8") as f:
+    f.write("\n".join(threshold_lines) + "\n")
 
 summary = "\n".join(lines)
 
