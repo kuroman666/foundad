@@ -189,7 +189,7 @@ DEFAULT_THRESHOLD="0.18"
 廠內入口、依賴、結果位置與設定請先看 [tsmc_inside_code/README_廠內測試.txt](tsmc_inside_code/README_廠內測試.txt)。
 
 - [進廠更新與攜帶說明](tsmc_inside_code/廠內更新與攜帶說明.txt)：本次修改檔案、需另帶的環境/權重與限制。
-- [逐檔核對清單](tsmc_inside_code/廠內檔案清單.txt)：現行程式與文件，附 SHA256。
+- [逐檔核對清單](tsmc_inside_code/廠內檔案清單.txt)：檔名與相對路徑簡表，略去 hub_cache/、foundad/、simulation/。
 - [通用與日期批次](tsmc_inside_code/Batch_Use/README.txt)、[1209 操作說明](tsmc_inside_code/Batch_Use/1209/README.txt)。
 - [圖片級 ROC / AUROC / 切點評估](tsmc_inside_code/score_evaluation_tools/README.txt)。
 - [dataset3 chipping bbox 對位 / IoU](tsmc_inside_code/bbox_evaluation_tools/README.txt)。

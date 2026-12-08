@@ -2,7 +2,8 @@
 
 一、放置方式與完整檔案清單
 保留 tsmc_inside_code/ 的相對階層；程式根目錄可不同於 /home/annie。
-「廠內檔案清單.txt」逐檔列可攜帶的現行程式/設定/文件與 SHA256，供人工核對。
+「廠內檔案清單.txt」僅列檔名與相對路徑，供人工核對；依需求略去 hub_cache/、foundad/、simulation/。
+這三個資料夾只是未列入簡表，執行時所需的來源依賴仍須保留。
 清單不包含資料、權重、環境、log、輸出、cache、垃圾桶；這些不由 GitHub 備份。
 本機完整現況另存 /home/annie/tsmc_inside_code_完整現況清單.txt，不上傳 GitHub。
 原圖、廠內模型、環境與權重請另行備妥，不是只帶某支 batch .sh 即可。
