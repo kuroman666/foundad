@@ -17,6 +17,7 @@ import socket
 import shutil
 import hashlib
 import subprocess
+import threading
 import argparse
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
@@ -194,6 +195,22 @@ def run_cmd_and_log(cmd: str, log_files: List[str], env: Optional[Dict] = None) 
     old_pp = run_env.get("PYTHONPATH", "")
     run_env["PYTHONPATH"] = f"{patch_dir}:{old_pp}" if old_pp else patch_dir
 
+    # 子程序可能長時間沒有 stdout；心跳只代表程序仍在運行，不冒報完成比例。
+    heartbeat_stop = threading.Event()
+    last_output = [time.monotonic()]
+    command_start = time.monotonic()
+
+    def heartbeat():
+        while not heartbeat_stop.wait(15):
+            quiet = time.monotonic() - last_output[0]
+            if quiet >= 15:
+                print(
+                    f"[模型子程序仍在執行] 已執行 {format_duration(time.monotonic() - command_start)}"
+                    f"；最近 {quiet:.0f} 秒無新輸出（非完成百分比）",
+                    flush=True,
+                )
+
+    heartbeat_thread = threading.Thread(target=heartbeat, daemon=True)
     files_to_write = [open(lf, "a", encoding="utf-8") for lf in log_files if lf]
     try:
         for f in files_to_write:
@@ -209,7 +226,9 @@ def run_cmd_and_log(cmd: str, log_files: List[str], env: Optional[Dict] = None) 
             bufsize=1,
             env=run_env
         )
+        heartbeat_thread.start()
         for line in process.stdout:
+            last_output[0] = time.monotonic()
             print(line, end="", flush=True)
             for f in files_to_write:
                 f.write(line)
@@ -217,6 +236,9 @@ def run_cmd_and_log(cmd: str, log_files: List[str], env: Optional[Dict] = None) 
             output_lines.append(line)
         process.wait()
     finally:
+        heartbeat_stop.set()
+        if heartbeat_thread.is_alive():
+            heartbeat_thread.join()
         for f in files_to_write:
             f.close()
 
@@ -351,6 +373,19 @@ def _print_inline_progress(
         f"[{el_str}<{eta_str}, {rate:5.2f}張/s]{extra_str}   "
     )
     print(msg, end="" if current < total else "\n", flush=True)
+
+
+
+def _iter_with_progress(items, stage_title):
+    """每張處理結束後更新；continue 跳過存圖的圖片也計入完成張數。"""
+    start_t = time.perf_counter()
+    total = len(items)
+    if not total:
+        return
+    _print_inline_progress(stage_title, 0, total, start_t)
+    for index, item in enumerate(items, 1):
+        yield index, item
+        _print_inline_progress(stage_title, index, total, start_t)
 
 
 def prepare_ckpt_for_demo(
@@ -737,14 +772,13 @@ def prepare_tiled_test_pool(
             ordered_results[rel_fname] = entry
             total_tiles += n_t
             skipped_bg_tiles += n_skip
-            if img_idx == 1 or img_idx % 5 == 0 or img_idx == num_pool_imgs:
-                _print_inline_progress(
-                    stage_title="Step 3.1 測試池切塊",
-                    current=img_idx,
-                    total=num_pool_imgs,
-                    start_t=t_tile_loop_start,
-                    extra_info=f"累計圖塊: {total_tiles} (略過背景: {skipped_bg_tiles})",
-                )
+            _print_inline_progress(
+                stage_title="Step 3.1 測試池切塊",
+                current=img_idx,
+                total=num_pool_imgs,
+                start_t=t_tile_loop_start,
+                extra_info=f"累計圖塊: {total_tiles} (略過背景: {skipped_bg_tiles})",
+            )
     else:
         completed = 0
         with ProcessPoolExecutor(max_workers=eff_workers) as executor:
@@ -755,14 +789,13 @@ def prepare_tiled_test_pool(
                 total_tiles += n_t
                 skipped_bg_tiles += n_skip
                 completed += 1
-                if completed == 1 or completed % 5 == 0 or completed == num_pool_imgs:
-                    _print_inline_progress(
-                        stage_title=f"Step 3.1 平行切塊(x{eff_workers})",
-                        current=completed,
-                        total=num_pool_imgs,
-                        start_t=t_tile_loop_start,
-                        extra_info=f"累計圖塊: {total_tiles} (略過背景: {skipped_bg_tiles})",
-                    )
+                _print_inline_progress(
+                    stage_title=f"Step 3.1 平行切塊(x{eff_workers})",
+                    current=completed,
+                    total=num_pool_imgs,
+                    start_t=t_tile_loop_start,
+                    extra_info=f"累計圖塊: {total_tiles} (略過背景: {skipped_bg_tiles})",
+                )
 
     for t_args in tasks:
         rf = t_args[1]
@@ -1546,14 +1579,13 @@ def stitch_and_filter_anomalies(
                 if not os.path.basename(res["filename"]).startswith("escape_"):
                     non_golden_normal_scores.append(res["max_score"])
             stitched_info.append(res)
-            if completed == 1 or completed % 5 == 0 or completed == total_imgs:
-                _print_inline_progress(
-                    stage_title="Step 4.1 RAM縫合與濾波",
-                    current=completed,
-                    total=total_imgs,
-                    start_t=t_stitch_loop_start,
-                    extra_info=f"最新分數={res['max_score']:.4f}",
-                )
+            _print_inline_progress(
+                stage_title="Step 4.1 RAM縫合與濾波",
+                current=completed,
+                total=total_imgs,
+                start_t=t_stitch_loop_start,
+                extra_info=f"最新分數={res['max_score']:.4f}",
+            )
     else:
         completed = 0
         with ProcessPoolExecutor(
@@ -1572,14 +1604,13 @@ def stitch_and_filter_anomalies(
                         non_golden_normal_scores.append(res["max_score"])
                 stitched_info.append(res)
                 completed += 1
-                if completed == 1 or completed % 5 == 0 or completed == total_imgs:
-                    _print_inline_progress(
-                        stage_title=f"Step 4.1 平行縫合濾波(x{eff_workers})",
-                        current=completed,
-                        total=total_imgs,
-                        start_t=t_stitch_loop_start,
-                        extra_info=f"最新分數={res['max_score']:.4f}",
-                    )
+                _print_inline_progress(
+                    stage_title=f"Step 4.1 平行縫合濾波(x{eff_workers})",
+                    current=completed,
+                    total=total_imgs,
+                    start_t=t_stitch_loop_start,
+                    extra_info=f"最新分數={res['max_score']:.4f}",
+                )
 
     if golden_ref_file and os.path.exists(golden_ref_file):
         try:
@@ -1632,7 +1663,7 @@ def stitch_and_filter_anomalies(
     anomaly_count = 0
     skipped_normal_count = 0
 
-    for rank_idx, item in enumerate(stitched_info, 1):
+    for rank_idx, item in _iter_with_progress(stitched_info, "Step 4.2 畫框、存圖與排名整理"):
         fname = item["filename"]
         stem = item["stem"]
         meta = item["meta"]
@@ -1792,10 +1823,30 @@ def stitch_and_filter_anomalies(
             "filtered_max_score": filtered_max_score,
             "filter_delta": filter_delta,
             "top_k_score": top_k_score,
+            "bboxes": [{"xyxy": [int(x1), int(y1), int(x2), int(y2)],
+                        "score": float(score)} for x1, y1, x2, y2, score, _ in bboxes_full],
             "num_bboxes": len(bboxes_full),
             "saved_file": prefixed_img_name,
             "resolution": f"{w}x{h}",
         })
+
+    # 保存最終過濾後、映回原圖的實際紅框；包含無框圖片，供 GT 比對。
+    bbox_export = {
+        "schema_version": 1, "coordinate_format": "xyxy",
+        "coordinate_space": "original_image_pixels", "origin": "top_left",
+        "coordinate_note": "Exact rectangle endpoints used for drawing; choose continuous or inclusive IoU explicitly.",
+        "effective_threshold": float(effective_threshold),
+        "images": [{"filename": rec["filename"],
+                    "source_path": os.path.abspath(manifest["images"][rec["filename"]]["path"]),
+                    "width": int(manifest["images"][rec["filename"]]["width"]),
+                    "height": int(manifest["images"][rec["filename"]]["height"]),
+                    "status": rec["status"], "image_score": float(rec["max_score"]),
+                    "boxes": rec.get("bboxes", [])} for rec in ranking_records],
+    }
+    bbox_export_path = os.path.join(out_dir, "predicted_bboxes.json")
+    with open(bbox_export_path, "w", encoding="utf-8") as stream:
+        json.dump(bbox_export, stream, ensure_ascii=False, indent=2, allow_nan=False)
+    log_and_print(f"[BBox 座標輸出] {os.path.abspath(bbox_export_path)}", log_files)
 
     safe_rmtree(refined_cache_dir)
     gc.collect()

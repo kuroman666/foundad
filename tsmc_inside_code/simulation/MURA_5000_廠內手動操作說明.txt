@@ -403,3 +403,89 @@ run_3_steps.sh、run_factory_pipeline.sh、factory_pipeline.py 都已移除。
    Golden、模型與推論輸出仍依原有 datasets/、logs/、wafer_escape_results/ 路徑。
    舊 median_3sigma.json / saved_median_3sigma.json 僅保留為歷史測試紀錄，
    現在三支 .sh 不會自動讀取它們。
+
+十三、單組模型三步驟入口：四個命令列參數
+
+example_run_three_steps.sh 現在必須提供四個參數：
+  DATASET_ID LAYER_ID TRAIN_POOL INFER_POOL
+前兩項是模型識別，後兩項是任意完整圖片路徑，不要求固定目錄格式。
+
+例如（以實際廠內路徑替換）：
+  bash example_run_three_steps.sh \
+    W639 TMQB28 \
+    /workspace/dataset/DA_Wafer_use/W639/TMQB28/other_status \
+    /workspace/dataset/DA_Wafer_use/W642/TMQB28/normal
+
+步驟仍為 Golden -> Training -> Inference，training 完成後自動讀取實際 checkpoint，
+inference 預設計算 Median+3Sigma 並保存 threshold_summary.txt / threshold_stats.json。
+不提供剛好四個參數時會停止並顯示用法。
+原本直接修改檔案內 DATASET_ID / LAYER_ID / TRAIN_POOL / INFER_POOL 的做法已改為命令列。
+請先啟用廠內 Python 環境；backbone 路徑透過 COMPANY_DINO_CKPT 指定，
+未指定時保留 /workspace/model_weight/... 的預設。
+正式訓練仍 unset TRAIN_EPOCHS、CKPT_STEP=2000、TRAIN_BATCH_SIZE=8，未改演算法。
+
+十四、多組模型批次：run_batch_three_steps.sh
+
+每四個參數是一組，組數不限，依序執行。例如兩個 layer：
+  bash run_batch_three_steps.sh \
+    W639 TMQB28 \
+    /workspace/dataset/DA_Wafer_use/W639/TMQB28/other_status \
+    /workspace/dataset/DA_Wafer_use/W642/TMQB28/normal \
+    W639 TMTH31 \
+    /workspace/dataset/DA_Wafer_use/W639/TMTH31/other_status \
+    /workspace/dataset/DA_Wafer_use/W642/TMTH31/normal
+
+需要三組、四組或更多模型時，繼續往後加四個參數即可。
+路徑含空白時，用雙引號包住整個路徑。
+模型識別僅允許英數字、底線和連字號；執行前先檢查全部圖片資料夾。
+相同批次/layer 名稱仍會沿用原 Golden 與 training 快取邏輯，不要用同名代表不同模型。
+
+資料及輸出：
+  datasets/wafer_W639_TMQB28_4shot/             第一組 Golden / 訓練圖塊與 metadata
+  datasets/wafer_W639_TMTH31_4shot/             第二組 Golden / 訓練圖塊與 metadata
+  logs/wafer_W639_TMQB28_4shot/.../              第一組 checkpoint，沿用原命名
+  logs/wafer_W639_TMTH31_4shot/.../              第二組 checkpoint，沿用原命名
+  wafer_escape_results/W639/TMQB28/             第一組 Golden/training 報告，沿用原位置
+  wafer_escape_results/W639/TMTH31/             第二組 Golden/training 報告，沿用原位置
+  wafer_escape_results/models/W639_TMQB28/      第一組 inference / threshold / latest 摘要
+  wafer_escape_results/models/W639_TMTH31/      第二組 inference / threshold / latest 摘要
+
+各模型 inference 結果目錄再依圖片池標籤及時間戳分層，threshold_summary.txt、
+threshold_stats.json、escape_ranking_report.csv 都位於該次時間戳目錄，並非直接放在模型根目錄。
+批次完成每組後會顯示這次 threshold 報告；使用本次結果指標定位，不以字典排序猜測舊報告。
+單獨執行 run_inside_infer_eval_old.sh 未設定 OUTPUT_ROOT 時，仍用原 wafer_escape_results 根目錄。
+
+失敗策略：
+  run_batch_three_steps.sh 是「訓練＋校準」批次，任何模型失敗就停止，不繼續下一組。
+  run_inference_batch.sh 是之前另建的「只做 inference」四任務批次，失敗後繼續；未更動。
+這兩支用途不同，不要混淆。
+
+Threshold：
+  第三步回傳的是參考圖片分數的 Median+3Sigma，不是直接從四張 Golden 計算。
+  建議 INFER_POOL 初次使用適合的正常參考池；混有大量瑕疵可能拉高門檻。
+  報告會保存，但不會自動把門檻寫成後續固定值設定；後續仍人工填 threshold，單獨做 inference。
+  不要每換測試批次就重新估計門檻，否則跨批次比較不一致。
+
+驗證範圍：
+  已用隔離模型替身測試三組模型依序執行、含空白路徑、checkpoint與結果分離、
+  第二組失敗後停止，以及所有路徑預先檢查；未因此啟動三組正式長訓練。
+  OUTPUT_ROOT 覆寫另以本機現有模型實際執行 inference 驗證。
+
+十五、分數排名的 AUROC 與切點評估
+新增 evaluate_best_threshold.py 與 evaluate_fixed_threshold.py，
+共用 score_evaluation_common.py；直接讀 escape_ranking_report.csv，另提供真實標籤 CSV
+或排名表的 anomaly 欄。不可把 Status 當成真實標籤。
+最佳預設 F1 最大，可指定 Youden；固定 threshold 由 --threshold 傳入。
+完整指令、標籤格式與輸出說明見同目錄 score_evaluation_tools/README.txt。
+
+十六、多正常／異常資料包與排名檔名對照
+新增 generate_labels.py 可列多正常包、多異常包，任一類可 0 包；
+建議指定 --ranking-csv，讓 labels.csv 的 filename 直接沿用排名表文字。
+Original_Filename 是原圖名，Saved_Anomaly_Filename 才通常帶 Rank 前綴。
+兩支評估共用的新 auto 匹配會優先原名，必要時使用唯一檔名或已知 Rank 前綴；
+有重名或漏配就報錯，並輸出對照。全正常/全異常最佳點與 AUROC 為 N/A，
+固定切點仍提供可定義的指標。完整命令見 score_evaluation_tools/README.txt。
+
+評估工具已集中到 score_evaluation_tools/，不再放在主程式根目錄。
+請先 cd score_evaluation_tools 再依該資料夾 README.txt 執行。
+兩個評估入口現會輸出 roc_curve.png / roc_curve.svg（需正常、異常兩類）。

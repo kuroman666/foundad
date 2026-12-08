@@ -35,7 +35,7 @@ export TRANSFORMERS_OFFLINE=1
 # 2. 使用者設定區
 # ============================================================
 
-OUTPUT_ROOT="./wafer_escape_results"
+OUTPUT_ROOT="${OUTPUT_ROOT:-./wafer_escape_results}"
 DATASETS_DIR="./datasets"
 
 # FoundAD 訓練完成的權重

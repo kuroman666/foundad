@@ -183,3 +183,16 @@ DEFAULT_THRESHOLD="0.18"
     ```
 - **Q3：如何強制重新切塊測試盲池？**
   - 當測試盲池圖片有增減時，系統會透過資料夾內所有檔案的 MD5 指紋自動偵測變動並重新切塊；若你修改了影像內容但檔名與大小未變，可將 `run_inside_infer_eval_old.sh` 中的 `FORCE_INFER="--force_infer"` 開啟後執行。
+
+## 廠內離線工作流程
+
+廠內入口、依賴、結果位置與設定請先看 [tsmc_inside_code/README_廠內測試.txt](tsmc_inside_code/README_廠內測試.txt)。
+
+- [進廠更新與攜帶說明](tsmc_inside_code/廠內更新與攜帶說明.txt)：本次修改檔案、需另帶的環境/權重與限制。
+- [逐檔核對清單](tsmc_inside_code/廠內檔案清單.txt)：現行程式與文件，附 SHA256。
+- [通用與日期批次](tsmc_inside_code/Batch_Use/README.txt)、[1209 操作說明](tsmc_inside_code/Batch_Use/1209/README.txt)。
+- [圖片級 ROC / AUROC / 切點評估](tsmc_inside_code/score_evaluation_tools/README.txt)。
+- [dataset3 chipping bbox 對位 / IoU](tsmc_inside_code/bbox_evaluation_tools/README.txt)。
+
+Git 僅保存程式/設定/文件；權重、Python 環境、資料集、原圖、執行結果與 log 請另行準備。
+範例中的空字串、請填入與 `FIXED_THRESHOLDS='[]'` 皆須依廠內環境修改。

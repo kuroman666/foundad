@@ -1,0 +1,93 @@
+廠內更新與攜帶說明（2026-12-08）
+
+一、放置方式與完整檔案清單
+保留 tsmc_inside_code/ 的相對階層；程式根目錄可不同於 /home/annie。
+「廠內檔案清單.txt」逐檔列可攜帶的現行程式/設定/文件與 SHA256，供人工核對。
+清單不包含資料、權重、環境、log、輸出、cache、垃圾桶；這些不由 GitHub 備份。
+本機完整現況另存 /home/annie/tsmc_inside_code_完整現況清單.txt，不上傳 GitHub。
+原圖、廠內模型、環境與權重請另行備妥，不是只帶某支 batch .sh 即可。
+
+二、近期修改/新增的程式（以下路徑相對本資料夾）
+修改：
+  3_infer_fab_no_gt_old.py
+    每張切塊/縫合/存圖進度、靜默子程序 15 秒提示；不保證運算有實際進展。
+    新增 predicted_bboxes.json，保存原圖最終框、區域分數與無框圖片。
+    原 score threshold/紅框流程維持，另保存原圖 pixel xyxy 供 GT 對位。
+  run_inside_infer_eval_old.sh
+    OUTPUT_ROOT 支援外部環境指定，避免不同任務結果互相覆蓋。
+    這不是此次 bbox 才改的內容；此次 bbox 沒有改原 .sh。
+  example_run_three_steps.sh
+    四參數：模型識別、層別、訓練池、校準池；自動從 metadata 取得 checkpoint。
+    不強制圖片資料夾結構，正式 training 設定，最後顯示 median+3σ。
+新增：
+  run_batch_three_steps.sh：多組四參數依序訓練/推論，模型結果分開。
+  run_inference_batch.sh：四組 inference 任務，跨 Task 失敗後繼續，log 跟隨腳本名。
+  run_inside_infer_eval_old_w639_TMQB28.sh：W639 範例，使用前核對實際權重與輸出。
+  Batch_Use/run_inference_and_summary.sh：多池 inference 後統計本次完整結果。
+  Batch_Use/run_two_datasets_roc_example.sh：既有 CSV 的 dataset1→dataset2 單模型範例。
+  Batch_Use/run_mix_all_workflow.py：完整 Mix-all 共用主程式，已從評估目錄移出。
+  Batch_Use/1209/run_w646_TMQB28_inference_and_summary.sh：十包推論/統計待填入口。
+  Batch_Use/1209/run_four_models_two_datasets_roc.sh：四模型 CSV 評估待填入口。
+  Batch_Use/1209/run_mix_all_train_infer_roc.sh：Mix-all 訓練/兩組 inference/ROC 待填入口。
+  Batch_Use/1209/run_dataset3_bbox_iou_example.sh：dataset3 對位/IoU 待填入口。
+  score_evaluation_tools/generate_labels.py：多正常/異常圖片池，任一類可 0 包。
+  score_evaluation_tools/evaluate_best_threshold.py：單份 CSV 最佳 F1/Youden、AUROC/ROC。
+  score_evaluation_tools/evaluate_fixed_threshold.py：單份 CSV 固定切點 P/R。
+  score_evaluation_tools/score_evaluation_common.py：數值/標籤匹配/繪圖/JSON 切點解析共用。
+  score_evaluation_tools/evaluate_model_pools.py：合併同模型多份 CSV、多固定切點同圖。
+  score_evaluation_tools/evaluate_two_datasets.py：讀本次最佳切點，精確固定至 dataset2。
+  score_evaluation_tools/run_dataset1_roc_example.sh：三正常三異常排名、JSON 多切點。
+  score_evaluation_tools/run_dataset2_all_anomaly_example.sh：全異常固定切點評估。
+  bbox_evaluation_tools/evaluate_bbox_iou.py：原圖/同名 JSON GT 的疊圖與一對一框級評估。
+  workspace好用小工具/For_FoundAD/summarize_inference_results.py：原有小工具納入版本管理，
+    只統計 Status，這次沒有改演算法。
+移除原位置：
+  1_auto_golden_old.py、2_train_fab_no_gt_old.py 已由使用者移至本機「垃圾桶/」。
+  現行保留 1_auto_golden.py、2_train_fab_no_gt.py；垃圾桶不帶進廠、不上傳。
+專案根目錄（本資料夾外）的 3_infer_fab_no_gt_old.py 同步更新進度/bbox；
+進廠若只執行本資料夾的 .sh，以本資料夾這份 Python 為主，不需混用根目錄版本。
+
+三、說明文件
+README_廠內測試.txt：總覽與入口。
+Batch_Use/README.txt：日期/通用腳本規則與依賴。
+Batch_Use/1209/README.txt：本日期四類任務的設定與結果位置。
+score_evaluation_tools/README.txt：GT 標籤、ROC、多固定切點、Mix-all 的完整定義。
+bbox_evaluation_tools/README.txt：JSON/座標定義、對位檢查與框級指標。
+workspace好用小工具/README.txt、For_FoundAD/README.txt：彙整工具與限制。
+simulation/MURA_5000_廠內手動操作說明.txt：歷史大圖模擬與人工步驟。
+
+四、進廠前須備妥（不包含在 Git）
+1. 與廠內 GPU/CUDA 相容的 Python 環境及模型依賴。
+   本機準備位置 /home/annie/foundad-offline/（env、wheels、activate.sh、models）。
+   env 直接搬移不保證可用；廠內需使用可啟動的環境或依已準備的離線套件安裝。
+2. DINOv3 backbone：dinov3_vitb16_pretrain_lvd1689m-73cec8be.pth。
+   在入口填 COMPANY_DINO_CKPT；不要照搬不存在的 /home/annie 路徑。
+3. 各模型的 FoundAD .pth.tar 與所需 Golden/metadata/cache。
+   推論識別從 checkpoint 路徑取得；模型名稱只是標籤，不能代替實際權重。
+4. 各資料集原圖；dataset3 的 GT JSON 與原圖同名同位置。
+5. foundad/ 與 hub_cache/ 的現行來源碼，這些已列在清單並納入 Git。
+   ROC 需 matplotlib，bbox 疊圖需 Pillow。程式需讀寫 datasets/、logs/、結果目錄。
+6. 日期入口的 CODE_DIR / TOOLS_DIR / INFER_SCRIPT / DATA_ROOT 等手填。
+   空字串與請填入是待填，FIXED_THRESHOLDS='[]' 也必須填數值。
+   正確多切點例：FIXED_THRESHOLDS='[0.18, 0.25, 0.35]'，外層引號必須保留。
+
+五、結果定義與限制
+Mix-all 用合併池挑 4 Golden、最多 48 圖塊訓練，不是全部三批影像直接參與訓練。
+median/std 由合併池的非 Golden 分數校準；有異常混入會影響統計，非正常分布保證。
+固定 median+2σ/median+3σ 來自同一校準池，所有測試池沿用，不逐池重算。
+dataset1 同時有正常/異常，可畫 ROC、找最佳 F1，並在圖上列兩個 median 切點的 P/R。
+dataset2 全異常，無 ROC/AUROC/FPR，precision=1 不代表正常誤報少。
+GT bbox 與預測 bbox 是框級一對一評估，與圖片級 score P/R 不同。
+原圖與 GT 尺寸/原點/方向須一致，先看 overlays，再看 IoU。
+實際 GT JSON 階層尚未在廠內驗證；缺鍵會停止，請改 GT_PATH，不會偷當無瑕疵。
+先前模型/路徑未齊的範例是可設定的格式，不表示本機已存在 W646/mixed-all 專用權重。
+
+六、已做驗證
+歷史 Mura 5000 大圖跑過 Golden/短訓練/真實 GPU inference，詳見模擬手冊。
+近期變更另做語法檢查、數值測試與隔離替身完整串接：
+  多包標籤/重名與 Rank 對照、單類別、AUROC/F1/Youden/固定切點；
+  JSON 多切點解析、多切點 ROC 與 dataset1→dataset2 原值傳遞；
+  十池彙整、新舊/重複/缺報告檢查；
+  Mix-all 三來源合併、Golden/訓練權重交接、校準、18 包次 inference 與 ROC；
+  bbox IoU、重複預測 FP、漏檢 FN、對位圖、缺 GT 停止、兩份 inference 座標匯出。
+替身測試不是廠內真實 GPU 模型準確率驗收，實際資料仍需現場核對。
