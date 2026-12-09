@@ -12,6 +12,12 @@ DATA_ROOT="/workspace"
 # 例如：/workspace/你的程式資料夾/run_inside_infer_eval_old_w646_TMQB28.sh
 INFER_SCRIPT="workspace/你的程式資料夾/run_inside_infer_eval_old_w646_TMQB28.sh"
 
+# 廠內小工具在 Foundad-main 外面：請改填它的完整絕對路徑。
+# 例如：export SUMMARY_TOOL="/實際位置/Annie/workspace好用小工具/For_FoundAD/summarize_inference_results.py"
+# 未填則使用專案內的預設位置；也可在執行前 export SUMMARY_TOOL。
+export SUMMARY_TOOL="${SUMMARY_TOOL:-}"
+
+
 if [[ "${INFER_SCRIPT}" != /* ]]; then
     echo "請先填寫 INFER_SCRIPT：廠內模型 .sh 的完整絕對路徑。" >&2
     exit 1

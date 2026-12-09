@@ -290,3 +290,21 @@ Mix-all 流程主程式已移至 Batch_Use/run_mix_all_workflow.py；
 
 Mix-all ROC 圖例及 fixed_thresholds.csv 的 threshold_name 明確標記 median+2sigma、median+3sigma。
 這兩個值均固定取自同一次合併池校準統計，不在每個測試池重新計算。
+
+2026-12-10 模型獨立切點與 dataset2 三包設定
+修改：Batch_Use/1209/run_four_models_two_datasets_roc.sh。
+四個模型分別使用 FIXED_THRESHOLDS_W639、FIXED_THRESHOLDS_W642、
+FIXED_THRESHOLDS_W646、FIXED_THRESHOLDS_MIXED_222，不再共用同一組固定值。
+各變數填 JSON 字串，例如 '[0.18, 0.25, 0.35]'；範例數字不是實際模型門檻。
+Bash 變數不能使用連字號，因此 mixed-222 的變數名為 MIXED_222。
+每模型 dataset1 三正常三異常 CSV 合併評估 ROC/AUROC、最佳 F1 與模型專屬固定值 P/R。
+每模型 dataset2 明列三份異常 CSV，合併為該模型一份評估，不逐包各算最佳值。
+dataset2 自動固定套用該模型 dataset1 的最佳 F1，不會把人工固定值全套至 dataset2。
+Python 評估邏輯不變；全異常 dataset2 不計算 ROC/AUROC。
+通用 Batch_Use/run_two_datasets_roc_example.sh 同步列三份 dataset2 CSV，
+它是單模型範例，因此保留單一 FIXED_THRESHOLDS 供該模型使用。
+score_evaluation_tools/run_dataset2_all_anomaly_example.sh 也列三份待填 CSV；
+這支單獨評估入口仍需手填 FIXED_THRESHOLD，不會自動讀 dataset1。
+Mix-all 入口原本已有三個 dataset2 圖片池，保留其額外 median+2σ/median+3σ 評估，
+不受此處「既有 CSV 兩組串接只傳最佳 F1」的設定改動影響。
+不同模型應評估同一組原圖，避免同圖重複與訓練/測試交疊；不會按圖片內容自動去重。

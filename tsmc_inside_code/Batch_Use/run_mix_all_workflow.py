@@ -15,10 +15,11 @@ def save_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
-def run_logged(command, env, log):
+def run_logged(command, env, log, *, cwd):
+    print(f'\n[工作目錄] {cwd}', flush=True)
     print('\n[執行] ' + ' '.join(map(str, command)), flush=True)
     with log.open('w', encoding='utf-8') as handle:
-        process = subprocess.Popen(list(map(str, command)), env=env, stdout=subprocess.PIPE,
+        process = subprocess.Popen(list(map(str, command)), env=env, cwd=str(cwd), stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True, bufsize=1)
         try:
             for line in process.stdout:
@@ -118,7 +119,7 @@ def main():
         env.pop('TRAIN_EPOCHS', None)
         env.pop('FAB_INFERENCE_RESULT_FILE', None)
         for stage, name in [('1_golden', 'run_1_auto_golden.sh'), ('2_training', 'run_2_train_fab_no_gt.sh')]:
-            run_logged(['bash', code/name, a.model_id, a.layer, combined], env, output/(stage+'.log'))
+            run_logged(['bash', code/name, a.model_id, a.layer, combined], env, output/(stage+'.log'), cwd=code)
         meta = json.loads((model_data/'train_meta_wafer.json').read_text())
         checkpoint = Path(meta['ckpt_files'][0])
         if not checkpoint.is_absolute() or not checkpoint.is_file():
@@ -135,7 +136,7 @@ def main():
                 # 舊 shell threshold 解析不接受科學記號，使用十進位字串。
                 from decimal import Decimal
                 command.append(format(Decimal(str(threshold)), 'f'))
-            run_logged(command, child, result_root/(tag+'.log'))
+            run_logged(command, child, result_root/(tag+'.log'), cwd=code)
             data = json.loads(pointer.read_text())
             if Path(data['checkpoint']).resolve() != checkpoint.resolve() or Path(data['pool']).resolve() != Path(pool).resolve():
                 raise ValueError('推論結果與本次模型或圖片池不符')
@@ -177,12 +178,12 @@ def main():
                     '--normal-csv', *base['dataset1_normal'], '--anomaly-csv', *base['dataset1_anomaly'],
                     '--dataset2-csv', *base['dataset2_anomaly'], '--threshold', *map(str,thresholds.values()),
                     '--threshold-labels', 'median+2sigma', 'median+3sigma',
-                    '--criterion', 'f1', '--output-dir', output/'evaluation'], env, output/'evaluation.log')
+                    '--criterion', 'f1', '--output-dir', output/'evaluation'], env, output/'evaluation.log', cwd=code)
         # dataset2 另列 median+2σ、median+3σ 的分數切點指標；自動串接工具另外評估最佳 F1。
         run_logged([sys.executable, code/'score_evaluation_tools/evaluate_model_pools.py', '--model', a.model_id,
                     '--anomaly-csv', *base['dataset2_anomaly'], '--threshold', *map(str,thresholds.values()),
                     '--threshold-labels', 'median+2sigma', 'median+3sigma',
-                    '--output-dir', output/'dataset2_sigma_evaluation'], env, output/'dataset2_sigma_evaluation.log')
+                    '--output-dir', output/'dataset2_sigma_evaluation'], env, output/'dataset2_sigma_evaluation.log', cwd=code)
         print(f'\nMix-all 完成，全部結果：{output}', flush=True)
     except (OSError, ValueError, KeyError, ImportError) as error:
         p.exit(1, f'ERROR：{error}\n')

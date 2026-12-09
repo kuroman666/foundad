@@ -17,7 +17,14 @@ if [[ "${INFER_SCRIPT}" != /* ]]; then
     INFER_SCRIPT="${PROJECT_DIR}/${INFER_SCRIPT}"
 fi
 INFER_POOLS=("$@")
-SUMMARY_TOOL="${PROJECT_DIR}/workspace好用小工具/For_FoundAD/summarize_inference_results.py"
+# 可由日期入口或環境指定外部工具的絕對路徑；未填時保留 repo 內預設結構。
+SUMMARY_TOOL="${SUMMARY_TOOL:-${PROJECT_DIR}/workspace好用小工具/For_FoundAD/summarize_inference_results.py}"
+echo "PROJECT_DIR=${PROJECT_DIR}"
+echo "SUMMARY_TOOL=${SUMMARY_TOOL}"
+if [[ "${SUMMARY_TOOL}" != /* ]]; then
+    echo "SUMMARY_TOOL 請填完整絕對路徑，不要修改 PROJECT_DIR。" >&2
+    exit 1
+fi
 
 # 依目前分層腳本的慣例：w646_TMQB28 -> Inference_W646_TMQB28。
 # 若該模型自己設定了不同 OUTPUT_ROOT，可執行前 export RESULT_ROOT=其實際結果目錄。
@@ -32,7 +39,7 @@ if [ ! -f "${INFER_SCRIPT}" ]; then
     exit 1
 fi
 if [ ! -f "${SUMMARY_TOOL}" ]; then
-    echo "找不到彙整工具：${SUMMARY_TOOL}" >&2
+    echo "找不到彙整工具：${SUMMARY_TOOL}；請在日期入口設定 SUMMARY_TOOL 的實際完整路徑。" >&2
     exit 1
 fi
 for pool in "${INFER_POOLS[@]}"; do

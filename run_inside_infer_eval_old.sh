@@ -90,6 +90,12 @@ MIN_AREA_RATIO=0.00012
 TILE_SIZE=512
 TILE_OVERLAP=64
 INFER_BATCH_SIZE=16
+# CPU 切塊、縫合與模型讀圖 worker 數；先用 1 排查，多程序可改成 2/4。
+NUM_WORKERS="${NUM_WORKERS:-1}"
+if [[ ! "${NUM_WORKERS}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "NUM_WORKERS 必須是大於等於 1 的整數" >&2
+    exit 1
+fi
 BG_STD_THRESH=1.5
 
 # 如需重新切塊，設定 "--force_infer"
@@ -225,9 +231,9 @@ for _n in (
 
 load_or_prepare_golden_dataset = None
 ''')
-PY}
-
-#fi
+PY
+  fi
+}
 
 
 # ============================================================
@@ -432,6 +438,7 @@ PY
         --tile_size "${TILE_SIZE}" \
         --tile_overlap "${TILE_OVERLAP}" \
         --infer_batch_size "${INFER_BATCH_SIZE}" \
+        --num_workers "${NUM_WORKERS}" \
         --bg_std_thresh "${BG_STD_THRESH}" \
         ${FORCE_INFER} ${RAW_SCORE_MODE} ${DISABLE_TILING}
 

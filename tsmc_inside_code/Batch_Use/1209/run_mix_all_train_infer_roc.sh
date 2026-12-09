@@ -11,6 +11,8 @@ MODEL_ID="Mix-all"
 LAYER_ID="TMQB28"
 WAFER_EDGE_MODE="auto"
 CKPT_STEP=2000
+# 傳給所有校準/測試 inference，先以 1 排查 Step 4.1。
+export NUM_WORKERS="${NUM_WORKERS:-1}"
 
 # 同一層別，三包合併供挑 Golden；訓練仍沿用最多 48 個 Golden 圖塊。
 # 之後用這三包非 Golden 圖片的分數計算 median/std（母體 std，ddof=0）。
@@ -40,6 +42,11 @@ if [[ "$CODE_DIR" != /* || ! -f "${CODE_DIR}/Batch_Use/run_mix_all_workflow.py" 
     echo "請填 CODE_DIR：廠內 tsmc_inside_code 的完整路徑。" >&2
     exit 1
 fi
+
+# 固定 Python 與舊版模型 .sh 繼承的工作目錄，不受 terminal 所在位置影響。
+cd "${CODE_DIR}"
+echo "目前工作目錄：$(pwd)"
+echo "Golden 檔案：${CODE_DIR}/1_auto_golden.py"
 
 python "${CODE_DIR}/Batch_Use/run_mix_all_workflow.py" \
     --code-dir "$CODE_DIR" \

@@ -1508,6 +1508,7 @@ def stitch_and_filter_anomalies(
         log_files,
     )
 
+    log_and_print("[DEBUG] 開始 Pass 1：Golden 縫合（RAW 模式或無 Golden 時略過）", log_files)
     # Pass 1: 縫合 Golden 圖建立空間結構容差基準
     golden_pre_stitched_paths: Dict[str, str] = {}
     golden_maps: List[np.ndarray] = []
@@ -1565,6 +1566,11 @@ def stitch_and_filter_anomalies(
     non_golden_all_scores = []
     non_golden_normal_scores = []
 
+    log_and_print(
+        f"[DEBUG] Pass 1 完成，準備處理 {len(tasks)} 張圖片；"
+        f"Golden 預先縫合 {len(golden_pre_stitched_paths)} 張；Workers={num_workers}",
+        log_files,
+    )
     eff_workers = max(1, min(int(num_workers), len(tasks)))
     t_stitch_loop_start = time.perf_counter()
 
@@ -2020,6 +2026,8 @@ def main():
     parser.add_argument("--stitch_max_dim", type=int, default=1024, help="縫合與濾波畫布最大邊長 (預設 1024，設 0 則退回原圖解析度)")
     parser.add_argument("--amp_dtype", type=str, default="bf16", choices=["bf16", "fp16", "off"], help="傳遞給 AD.py 推論的混合精度設定")
     args = parser.parse_args()
+    if args.num_workers < 1:
+        parser.error("--num_workers 必須是大於等於 1 的整數")
 
     if not args.category or args.category.lower() == "auto":
         if args.mock_from_mvtec:

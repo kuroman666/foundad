@@ -10,7 +10,8 @@ if [[ "$TOOLS_DIR" != /* || ! -f "${TOOLS_DIR}/evaluate_two_datasets.py" ]]; the
     echo "請填 TOOLS_DIR：score_evaluation_tools 的完整路徑。" >&2
     exit 1
 fi
-# 固定切點可放多個；dataset2 自動沿用最佳 F1，無須手動抄數值。
+# 單模型範例：此固定切點僅供該模型 dataset1；dataset2 三包合併後僅沿用最佳 F1。
+# 多模型版本見 1209/run_four_models_two_datasets_roc.sh，各模型有自己的變數。
 FIXED_THRESHOLDS='[]'  # 請填數值，例如：'[0.18, 0.25, 0.35]'
 
 # ===== 請填模型名稱：填此模型兩組資料的排名 CSV =====
@@ -26,6 +27,8 @@ python "${TOOLS_DIR}/evaluate_two_datasets.py" \
         "${DATA_ROOT}/請填入/請填模型名稱/dataset1/異常包3/escape_ranking_report.csv" \
     --dataset2-csv \
         "${DATA_ROOT}/請填入/請填模型名稱/dataset2/異常包1/escape_ranking_report.csv" \
+        "${DATA_ROOT}/請填入/請填模型名稱/dataset2/異常包2/escape_ranking_report.csv" \
+        "${DATA_ROOT}/請填入/請填模型名稱/dataset2/異常包3/escape_ranking_report.csv" \
     --threshold "${FIXED_THRESHOLDS}" \
     --criterion f1 \
     --output-dir "${BATCH_DIR}/results_roc/請填模型名稱"

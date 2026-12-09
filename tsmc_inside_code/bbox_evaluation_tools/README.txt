@@ -13,7 +13,7 @@ dataset3 chipping：原圖 GT 與模型 bbox 對位及 IoU
 
 2. 工具與入口
 evaluate_bbox_iou.py：比對工具，需 Pillow（既有 FoundAD 環境已有）。
-入口範例：Batch_Use/1209/run_dataset3_bbox_iou_example.sh。
+入口範例：Batch_Use/1210/run_dataset3_bbox_iou_example.sh。
 填 CODE_DIR、DATA_ROOT、MODEL、PREDICTIONS、IMAGE_ROOT、GT_PATH。
 模型 score threshold 取決於該份 inference 結果，會記入 metrics.json。
 IOU_THRESHOLD 是判斷框是否配對成功的門檻，與模型 score threshold 不同。
@@ -45,7 +45,7 @@ GT 若標於不同尺寸，明確加 --gt-width 5000 --gt-height 5000 等實際�
 超界、反序、非有限或零面積框（連續模式）會報錯，不擅自裁切或交換角點。
 
 5. 輸出
-Batch_Use/1209/results_bbox/dataset3/<MODEL>/run_<時間>/
+Batch_Use/1210/results_bbox/dataset3/<MODEL>/run_<時間>/
   overlays/：GT 綠框，預測紅框，與原圖等比例縮小顯示；不改計算座標。
   per_image.csv：圖名、尺寸、GT JSON、GT/預測框數、TP/FP/FN、疊圖對照。
   pairwise_iou.csv：每個預測框與每個 GT 框 IoU、是否配對；索引從 0 起。

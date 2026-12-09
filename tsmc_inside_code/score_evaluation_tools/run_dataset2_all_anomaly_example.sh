@@ -11,6 +11,8 @@ FIXED_THRESHOLD=""
 # 可增加或刪除行數；每行是此模型一包異常資料的完整排名 CSV。
 ANOMALY_CSVS=(
     "${DATA_ROOT}/請填入異常包1排名CSV路徑/escape_ranking_report.csv"
+    "${DATA_ROOT}/請填入異常包2排名CSV路徑/escape_ranking_report.csv"
+    "${DATA_ROOT}/請填入異常包3排名CSV路徑/escape_ranking_report.csv"
 )
 OUTPUT_DIR="${TOOLS_DIR}/results/dataset2/${MODEL}"
 
